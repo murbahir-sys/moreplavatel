@@ -14,6 +14,8 @@ function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').repl
 
 function syncSizes(svg,port){var vb=parseVB(svg),cw=port.clientWidth||420,ch=port.clientHeight||420,u=Math.max(vb.w/cw,vb.h/ch);
   if(!(port.clientWidth>2))u=1;
+  /* 1.1.0: на узком экране (телефон) подписи чуть мельче, чтобы не закрывать построение */
+  var small=Math.max(0.72,Math.min(1,Math.min(cw,ch)/560));u*=small;
   var ts=svg.querySelectorAll('text'),i,el,want,halo;
   for(i=0;i<ts.length;i++){el=ts[i];want=parseFloat(el.getAttribute('data-fs')||el.getAttribute('font-size')||'16');if(!el.getAttribute('data-fs'))el.setAttribute('data-fs',String(want));el.setAttribute('font-size',(want*u).toFixed(2));
     if(el.getAttribute('stroke')||(el.style&&el.style.stroke)){halo=parseFloat(el.getAttribute('data-halo')||'4');el.setAttribute('data-halo',String(halo));el.setAttribute('stroke-width',(halo*u).toFixed(2));}}
@@ -44,8 +46,10 @@ function reflowLabs(svg,port){
   var labs=svg.querySelectorAll('[data-lab]'),i,j,k,el,b,ax,ay,ok,dirs,dist,u,vb,cw,ch,placed=[],p,cands,cur,dx,dy,sx,sy,best,nHit,h,sc;
   if(!labs.length)return;
   cw=port.clientWidth||420;ch=port.clientHeight||420;if(!(port.clientWidth>2))return;
-  vb=parseVB(svg);u=Math.max(vb.w/cw,vb.h/ch);
+  vb=parseVB(svg);u=Math.max(vb.w/cw,vb.h/ch)*Math.max(0.72,Math.min(1,Math.min(cw,ch)/560));var pr=null;try{pr=port.getBoundingClientRect();}catch(e){}
   sc=svg.querySelector('g.scale');if(sc){try{b=labRect(sc);if(b.r-b.l>2&&b.b-b.t>2)placed.push(b);}catch(e){}}
+  /* 1.1.0: подписи сетки планшета и точки построения — тоже препятствия для подписей элементов */
+  var obs=svg.querySelectorAll('text.blab, g.it circle, g.fx circle');for(i=0;i<obs.length;i++){if(obs[i].tagName.toLowerCase()==='circle'&&parseFloat(obs[i].getAttribute('r'))>16)continue;try{b=labRect(obs[i],0);if(b.r-b.l>0.5&&b.b-b.t>0.5)placed.push(b);}catch(e){}}
   dirs=[[1,-1],[1,0],[1,1],[0,-1],[0,1],[-1,-1],[-1,0],[-1,1],[2,-1],[2,1],[-2,-1],[-2,1],[1,-2],[1,2],[-1,-2],[-1,2]];
   for(i=0;i<labs.length;i++){
     el=labs[i];ax=parseFloat(el.getAttribute('data-ax'));ay=parseFloat(el.getAttribute('data-ay'));
@@ -57,6 +61,7 @@ function reflowLabs(svg,port){
       try{b=labRect(el);}catch(e){b=null;}
       if(!b||b.r-b.l<1||b.b-b.t<1)continue;
       nHit=0;for(p=0;p<placed.length;p++)if(labHit(b,placed[p]))nHit++;
+      if(pr&&(b.l<pr.left+2||b.r>pr.right-2||b.t<pr.top+2||b.b>pr.bottom-2))nHit+=3;
       if(nHit===0){ok=cands[j];ok.b=b;break;}
       if(!best||nHit<best.n){best={x:cands[j].x,y:cands[j].y,b:b,n:nHit};}
     }
@@ -69,6 +74,7 @@ function reflowLabs(svg,port){
 }
 
 function enhance(box){if(!box||!box.querySelector)return;var svg=box.querySelector('svg.oms-fig')||box.querySelector('svg');if(!svg)return;
+  var prev=box._zoom||null;
   if(box.getAttribute('data-z')){/* already: if svg replaced, rebuild */ if(box.querySelector('.zoomport svg')===svg)return;box.removeAttribute('data-z');if(box._zclean)box._zclean();
     var oldp=box.querySelector('.zoomport'),oldb=box.querySelector('.zoombtns');if(oldp&&oldp.parentNode){while(oldp.firstChild)box.appendChild(oldp.firstChild);oldp.parentNode.removeChild(oldp);}if(oldb&&oldb.parentNode)oldb.parentNode.removeChild(oldb);}
   box.setAttribute('data-z','1');box.setAttribute('data-zoom','1');
@@ -83,6 +89,8 @@ function enhance(box){if(!box||!box.querySelector)return;var svg=box.querySelect
   svg.parentNode.insertBefore(tools,svg);svg.parentNode.insertBefore(port,svg);port.appendChild(svg);
   var fit=parseVB(svg);svg.setAttribute('data-cbox',[fit.x,fit.y,fit.w,fit.h].join(' '));
   var st={k:1,vb:{x:fit.x,y:fit.y,w:fit.w,h:fit.h},fit:fit};
+  /* 1.1.0: при переходе к следующему шагу масштаб и сдвиг сохраняются */
+  if(prev&&prev.fit&&prev.fit.x===fit.x&&prev.fit.w===fit.w&&prev.fit.h===fit.h){st.k=prev.k;st.vb={x:prev.vb.x,y:prev.vb.y,w:prev.vb.w,h:prev.vb.h};}
   function apply(){setVB(svg,st.vb);box.setAttribute('data-zoom',String(st.k));syncSizes(svg,port);reflowLabs(svg,port);}
   function zoomAt(sx,sy,fac){var pw=port.clientWidth||1,ph=port.clientHeight||1,k=st.k*fac;if(k<0.4)fac=0.4/st.k;if(k>12)fac=12/st.k;k=st.k*fac;if(Math.abs(fac-1)<1e-9)return;
     var u0=st.vb.x+st.vb.w*(sx/pw),v0=st.vb.y+st.vb.h*(sy/ph);st.vb.w/=fac;st.vb.h/=fac;st.vb.x=u0-st.vb.w*(sx/pw);st.vb.y=v0-st.vb.h*(sy/ph);st.k=k;apply();}

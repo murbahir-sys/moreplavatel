@@ -6,49 +6,74 @@ function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'
 var NICE=[0.1,0.2,0.25,0.5,1,2,2.5,3,4,5,6,8,10,12,15,20,25,30,40,50,60,80,100,150,200,250,300,500];
 function nice(x){for(var i=0;i<NICE.length;i++)if(NICE[i]>=x)return NICE[i];return Math.ceil(x/100)*100;}
 function f1(x){return (Math.round(x*100)/100).toFixed(2);}
-var COL={k:'#1f4e79',m:'#8b2e32',r:'#1b5e3b',lod:'#1a2330',lod2:'#1a2330',thin:'#7a8796',dkr:'#8b2e32',db:'#8b2e32',sook:'#a06a00',m2:'#8b2e32',spd:'#1b5e3b'};
-function style(cls,kind){var c=COL[cls]||'#1a2330',w=kind==='circ'||cls==='thin'?1.3:2.4,da='';
-  if(cls==='lod2'||cls==='dkr'||cls==='db'||cls==='m2')da=' stroke-dasharray="10 6"';if(cls==='thin')da=' stroke-dasharray="4 4"';if(cls==='sook')da=' stroke-dasharray="2 5"';
+/* 1.1.0: единая легенда — своё судно (синий), цель (красный), относительное движение (зелёный),
+   дистанции и зоны (фиолетовый), вспомогательные (серый), новый шаг (оранжевый с жёлтой подсветкой). Контраст ≥ 4,5:1 на белом. */
+var CAT={k:'own',m:'tgt',m2:'tgt',lod:'rel',lod2:'rel',r:'rel',lsq:'rel',spd:'rel',dkr:'zone',db:'zone',sook:'zone',thin:'aux'};
+var CC={own:'#0b5fa5',tgt:'#b42318',rel:'#17703a',zone:'#6b3fa0',aux:'#5a6b7d',etc:'#152232'};
+var LEG=[['own','Своё судно (К, VК)'],['tgt','Цель (М, VМ)'],['rel','Относительное движение (ЛОД, Vρ)'],['zone','Дистанции и зоны (ДКР, Дб)'],['aux','Вспомогательные линии'],['etc','Прочие построения']];
+var DASH={m2:'12 7',lod2:'12 7',dkr:'12 7',db:'12 7',thin:'5 5',sook:'2 6',lsq:'3 5'};
+function cat(cls){return CAT[cls]||'etc';}
+var HL='#c2410c',GLOW='#ffd166';
+var COL={};for(var ck in CAT)COL[ck]=CC[CAT[ck]];
+function style(cls,kind){var c=CC[cat(cls)],w=kind==='circ'||cls==='thin'?1.6:2.6,da=DASH[cls]?' stroke-dasharray="'+DASH[cls]+'"':'';
   return 'stroke="'+c+'" stroke-width="'+w+'"'+da;}
 /* extent */
-function extent(P,center){var m=1,mv=0.1,ms=0;P.items.forEach(function(it){
+function extent(P,center){var m=1,mv=0.1,ms=0;P.items.concat(P.fixed||[]).forEach(function(it){
   if(it.k==='pt')m=Math.max(m,G.len(it.p));else if(it.k==='seg'){ms=Math.max(ms,G.len(it.a),G.len(it.b));}
   else if(it.k==='circ'||it.k==='sector')m=Math.max(m,G.len(it.c)+it.r);
   else if(it.k==='vec'){mv=Math.max(mv,G.len(it.a),G.len(G.add(it.a,it.v)));}});if(m<=1)m=ms;else m=Math.max(m,Math.min(ms,m*1.25));return {m:m,mv:mv};}
 function Draw(P,opt){opt=opt||{};this.P=P;var e=extent(P);this.step=nice(e.m/9.5);this.sc=R0/(this.step*10);this.vstep=nice(e.mv/8);this.vsc=R0/(this.vstep*10);
   this.flip=!!opt.flip;this.abs=P.center==='A'||P.center==='none';}
 Draw.prototype.xy=function(p,isV){var s=isV?this.vsc:this.sc,f=this.flip&&!isV?-1:1;return [p[0]*s*f,-p[1]*s*f];};
-Draw.prototype.board=function(){var o=[],i,a,r;o.push('<g class="board">');
-  if(this.abs){for(i=-10;i<=10;i++){r=i*R0/10;o.push('<line x1="'+r+'" y1="'+(-R0)+'" x2="'+r+'" y2="'+R0+'" stroke="#e3e8ee" stroke-width="1"/><line y1="'+r+'" x1="'+(-R0)+'" y2="'+r+'" x2="'+R0+'" stroke="#e3e8ee" stroke-width="1"/>');}
-    o.push('<text x="'+(R0-6)+'" y="'+(-R0+18)+'" text-anchor="end" font-size="14" fill="#5a6b7d" data-fs="14">N</text>');}
-  else{for(i=1;i<=10;i++)o.push('<circle cx="0" cy="0" r="'+(i*R0/10)+'" fill="none" stroke="'+(i%5?'#e3e8ee':'#c9d3de')+'" stroke-width="1"/>');
-    for(a=0;a<360;a+=10){var u=G.V(a,1);o.push('<line x1="0" y1="0" x2="'+f1(u[0]*R0)+'" y2="'+f1(-u[1]*R0)+'" stroke="'+(a%30?'#eef1f5':'#d8dfe7')+'" stroke-width="1"/>');
-      if(a%30===0){o.push('<text x="'+f1(u[0]*(R0+24))+'" y="'+f1(-u[1]*(R0+24)+5)+'" text-anchor="middle" font-size="14" data-fs="14" fill="#8b2e32">'+a+'</text>');
-        o.push('<text x="'+f1(u[0]*(R0-26))+'" y="'+f1(-u[1]*(R0-26)+4)+'" text-anchor="middle" font-size="11" data-fs="11" fill="#1b5e3b">'+((a+180)%360)+'</text>');}}
-    for(i=1;i<10;i++)o.push('<text x="'+(i*R0/10+2)+'" y="-3" font-size="11" data-fs="11" fill="#5a6b7d">'+G.fx(i*this.step,this.step<1?1:0).replace(/,0$/,'')+'</text>');}
+function bt(x,y,t,fs,c,w,anc){return '<text class="blab" x="'+f1(x)+'" y="'+f1(y)+'" text-anchor="'+(anc||'middle')+'" font-size="'+fs+'" data-fs="'+fs+'" fill="'+c+'"'+(w?' font-weight="600"':'')+' stroke="#fff" stroke-width="3" paint-order="stroke">'+t+'</text>';}
+function fnum(x){return G.fx(x,x<1?2:(x<10&&Math.round(x)!==x?1:0)).replace(/,00$/,'').replace(/,0$/,'');}
+Draw.prototype.board=function(){var o=[],i,a,r,u;o.push('<g class="board">');
+  if(this.abs){for(i=-10;i<=10;i++){r=i*R0/10;var cg=i===0?'#7d8b9a':(i%5?'#e3e8ee':'#b8c4d1'),wg=i===0?1.6:1;
+      o.push('<line x1="'+r+'" y1="'+(-R0)+'" x2="'+r+'" y2="'+R0+'" stroke="'+cg+'" stroke-width="'+wg+'"/><line y1="'+r+'" x1="'+(-R0)+'" y2="'+r+'" x2="'+R0+'" stroke="'+cg+'" stroke-width="'+wg+'"/>');}
+    o.push('<rect x="'+(-R0)+'" y="'+(-R0)+'" width="'+(2*R0)+'" height="'+(2*R0)+'" fill="none" stroke="#47586b" stroke-width="2"/>');
+    for(i=-10;i<=10;i+=2){if(!i)continue;r=i*R0/10;o.push(bt(r,R0+24,fnum(Math.abs(i)*this.step),13,'#47586b'));o.push(bt(-R0-8,-r+5,fnum(Math.abs(i)*this.step),13,'#47586b',0,'end'));}
+    o.push('<path d="M'+(R0-22)+' '+(-R0+44)+' L'+(R0-14)+' '+(-R0+20)+' L'+(R0-6)+' '+(-R0+44)+' Z" fill="#152232"/>');o.push(bt(R0-14,-R0+62,'N',16,'#152232',1));}
+  else{for(i=1;i<=10;i++)o.push('<circle cx="0" cy="0" r="'+(i*R0/10)+'" fill="none" stroke="'+(i===10?'#47586b':(i%5?'#d5dde6':'#9fb0c2'))+'" stroke-width="'+(i===10?2:(i%5?1:1.4))+'"/>');
+    for(a=0;a<360;a+=10){u=G.V(a,1);o.push('<line x1="0" y1="0" x2="'+f1(u[0]*R0)+'" y2="'+f1(-u[1]*R0)+'" stroke="'+(a%30?'#edf1f5':'#d5dde6')+'" stroke-width="1"/>');}
+    for(a=0;a<360;a+=5){u=G.V(a,1);var tl=a%10?6:12;o.push('<line x1="'+f1(u[0]*R0)+'" y1="'+f1(-u[1]*R0)+'" x2="'+f1(u[0]*(R0+tl))+'" y2="'+f1(-u[1]*(R0+tl))+'" stroke="#47586b" stroke-width="'+(a%30?1:1.6)+'"/>');}
+    for(a=0;a<360;a+=10){u=G.V(a,1);var big=a%30===0;o.push(bt(u[0]*(R0+(big?30:26)),-u[1]*(R0+(big?30:26))+5,a,big?17:12,big?'#152232':'#47586b',big));
+      if(big)o.push(bt(u[0]*(R0-16),-u[1]*(R0-16)+4,(a+180)%360,11,'#5a6b7d'));}
+    var ud=G.V(45,1),uv=G.V(135,1);
+    for(i=1;i<=10;i++){if(i===10)continue;o.push(bt(ud[0]*i*R0/10+3,-ud[1]*i*R0/10+4,fnum(i*this.step),12,'#47586b',0,'start'));
+      if(i%2===0)o.push(bt(uv[0]*i*R0/10+3,-uv[1]*i*R0/10+4,fnum(i*this.vstep*6)+' уз',12,'#17703a',0,'start'));}
+    o.push(bt(ud[0]*R0*0.98+6,-ud[1]*R0*0.98-6,fnum(10*this.step)+' кбт',12,'#47586b',1,'start'));}
   o.push('</g>');return o.join('');};
-var HL='#b34700';
-Draw.prototype.label=function(x,y,t,c){if(!t)return '';return '<text data-lab="1" data-ax="'+f1(x)+'" data-ay="'+f1(y)+'" x="'+f1(x+8)+'" y="'+f1(y-8)+'" font-size="15" data-fs="15" fill="'+c+'" stroke="#fff" stroke-width="4" paint-order="stroke" font-weight="600">'+esc(t)+'</text>';};
-Draw.prototype.item=function(it,hl){var o=[],H=hl==='hl',c=H?HL:(COL[it.cls]||'#1a2330'),op='',a,b,p;
-  if(it.k==='pt'){p=this.xy(it.p);o.push('<circle cx="'+f1(p[0])+'" cy="'+f1(p[1])+'" r="'+(H?7:5)+'" fill="'+c+'"'+op+'/>');o.push(this.label(p[0],p[1],it.lab,c));}
-  else if(it.k==='seg'){a=this.xy(it.a);b=this.xy(it.b);o.push('<line x1="'+f1(a[0])+'" y1="'+f1(a[1])+'" x2="'+f1(b[0])+'" y2="'+f1(b[1])+'" '+(H?style(it.cls).replace(/stroke="[^"]*"/,'stroke="'+HL+'"').replace(/stroke-width="[^"]*"/,'stroke-width="3.6"'):style(it.cls))+op+'/>');o.push(this.label((a[0]+b[0])/2,(a[1]+b[1])/2,it.lab,c));}
-  else if(it.k==='circ'){p=this.xy(it.c);o.push('<circle cx="'+f1(p[0])+'" cy="'+f1(p[1])+'" r="'+f1(it.r*this.sc)+'" fill="none" '+(H?'stroke="'+HL+'" stroke-width="3"':style(it.cls,'circ'))+op+'/>');o.push(this.label(p[0]+it.r*this.sc*0.707,p[1]-it.r*this.sc*0.707,it.lab,c));}
-  else if(it.k==='sector'){p=this.xy(it.c);var r=it.r*this.sc,a1=this.flip?it.a1+180:it.a1,a2=this.flip?it.a2+180:it.a2,u1=G.V(a1,r),u2=G.V(a2,r),large=G.n360(a2-a1)>180?1:0;
-    o.push('<path d="M'+f1(p[0])+' '+f1(p[1])+' L'+f1(p[0]+u1[0])+' '+f1(p[1]-u1[1])+' A'+f1(r)+' '+f1(r)+' 0 '+large+' 1 '+f1(p[0]+u2[0])+' '+f1(p[1]-u2[1])+' Z" fill="'+c+'" fill-opacity="0.12" stroke="'+c+'" stroke-width="1"/>');
-    var um=G.V(a1+G.n360(a2-a1)/2,r*0.8);o.push(this.label(p[0]+um[0],p[1]-um[1],it.lab,c));}
-  else if(it.k==='vec'){a=this.xy(it.a,true);b=this.xy(G.add(it.a,it.v),true);var dx=b[0]-a[0],dy=b[1]-a[1],L=Math.sqrt(dx*dx+dy*dy)||1,ux=dx/L,uy=dy/L,h=Math.min(16,L*0.4);
-    o.push('<line x1="'+f1(a[0])+'" y1="'+f1(a[1])+'" x2="'+f1(b[0])+'" y2="'+f1(b[1])+'" stroke="'+c+'" stroke-width="3"'+op+'/>');
-    o.push('<path d="M'+f1(b[0])+' '+f1(b[1])+' L'+f1(b[0]-ux*h-uy*h*0.45)+' '+f1(b[1]-uy*h+ux*h*0.45)+' L'+f1(b[0]-ux*h+uy*h*0.45)+' '+f1(b[1]-uy*h-ux*h*0.45)+' Z" fill="'+c+'"/>');
+Draw.prototype.label=function(x,y,t,c){if(!t)return '';return '<text data-lab="1" data-ax="'+f1(x)+'" data-ay="'+f1(y)+'" x="'+f1(x+9)+'" y="'+f1(y-9)+'" font-size="16" data-fs="16" fill="'+c+'" stroke="#fff" stroke-width="4" paint-order="stroke" font-weight="600">'+esc(t)+'</text>';};
+function head(b,ux,uy,h,c){return '<path d="M'+f1(b[0])+' '+f1(b[1])+' L'+f1(b[0]-ux*h-uy*h*0.42)+' '+f1(b[1]-uy*h+ux*h*0.42)+' L'+f1(b[0]-ux*h*0.72)+' '+f1(b[1]-uy*h*0.72)+' L'+f1(b[0]-ux*h+uy*h*0.42)+' '+f1(b[1]-uy*h-ux*h*0.42)+' Z" fill="'+c+'"/>';}
+var MIDARROW={lod:1,lod2:1,lsq:1,k:1,m:1,m2:1};
+Draw.prototype.item=function(it,hl){var o=[],H=hl==='hl',c=H?HL:CC[cat(it.cls)],a,b,p,gl=H?' stroke="'+GLOW+'" stroke-opacity="0.75" stroke-linecap="round" fill="none"':'';
+  if(it.k==='pt'){p=this.xy(it.p);if(H)o.push('<circle cx="'+f1(p[0])+'" cy="'+f1(p[1])+'" r="15" fill="'+GLOW+'" fill-opacity="0.75"/>');
+    o.push('<circle cx="'+f1(p[0])+'" cy="'+f1(p[1])+'" r="'+(H?7.5:6)+'" fill="'+c+'" stroke="#fff" stroke-width="2"/>');o.push(this.label(p[0],p[1],it.lab,c));}
+  else if(it.k==='seg'){a=this.xy(it.a);b=this.xy(it.b);var sd=style(it.cls);
+    if(H){o.push('<line x1="'+f1(a[0])+'" y1="'+f1(a[1])+'" x2="'+f1(b[0])+'" y2="'+f1(b[1])+'" stroke-width="13"'+gl+'/>');sd=sd.replace(/stroke="[^"]*"/,'stroke="'+HL+'"').replace(/stroke-width="[^"]*"/,'stroke-width="3.6"');}
+    o.push('<line x1="'+f1(a[0])+'" y1="'+f1(a[1])+'" x2="'+f1(b[0])+'" y2="'+f1(b[1])+'" '+sd+'/>');
+    var sx=b[0]-a[0],sy=b[1]-a[1],sl=Math.sqrt(sx*sx+sy*sy);if(MIDARROW[it.cls]&&sl>40){var mx=a[0]+sx*0.58,my=a[1]+sy*0.58;o.push(head([mx,my],sx/sl,sy/sl,15,c));}
     o.push(this.label((a[0]+b[0])/2,(a[1]+b[1])/2,it.lab,c));}
-  return '<g class="it" data-s="'+(it.s||0)+'"'+(H?' data-hl="1"':'')+'>'+o.join('')+'</g>';};
-/* upto — номер шага (1..n), все элементы с s ≤ upto; текущий шаг — ярче */
-function svg(P,upto,opt){opt=opt||{};var D=new Draw(P,opt),o=[],W=R0+48,n=P.steps.length;if(upto==null)upto=n;
+  else if(it.k==='circ'){p=this.xy(it.c);var rr=f1(it.r*this.sc);if(H)o.push('<circle cx="'+f1(p[0])+'" cy="'+f1(p[1])+'" r="'+rr+'" stroke-width="11"'+gl+'/>');
+    o.push('<circle cx="'+f1(p[0])+'" cy="'+f1(p[1])+'" r="'+rr+'" fill="none" '+(H?'stroke="'+HL+'" stroke-width="3"':style(it.cls,'circ'))+'/>');o.push(this.label(p[0]+it.r*this.sc*0.707,p[1]-it.r*this.sc*0.707,it.lab,c));}
+  else if(it.k==='sector'){p=this.xy(it.c);var r=it.r*this.sc,a1=this.flip?it.a1+180:it.a1,a2=this.flip?it.a2+180:it.a2,u1=G.V(a1,r),u2=G.V(a2,r),large=G.n360(a2-a1)>180?1:0;
+    o.push('<path d="M'+f1(p[0])+' '+f1(p[1])+' L'+f1(p[0]+u1[0])+' '+f1(p[1]-u1[1])+' A'+f1(r)+' '+f1(r)+' 0 '+large+' 1 '+f1(p[0]+u2[0])+' '+f1(p[1]-u2[1])+' Z" fill="'+(H?GLOW:c)+'" fill-opacity="'+(H?0.45:0.12)+'" stroke="'+c+'" stroke-width="'+(H?2.6:1.2)+'"/>');
+    var um=G.V(a1+G.n360(a2-a1)/2,r*0.8);o.push(this.label(p[0]+um[0],p[1]-um[1],it.lab,c));}
+  else if(it.k==='vec'){a=this.xy(it.a,true);b=this.xy(G.add(it.a,it.v),true);var dx=b[0]-a[0],dy=b[1]-a[1],Lv=Math.sqrt(dx*dx+dy*dy)||1,ux=dx/Lv,uy=dy/Lv,h=Math.min(20,Lv*0.45);
+    if(H)o.push('<line x1="'+f1(a[0])+'" y1="'+f1(a[1])+'" x2="'+f1(b[0])+'" y2="'+f1(b[1])+'" stroke-width="14"'+gl+'/>');
+    o.push('<line x1="'+f1(a[0])+'" y1="'+f1(a[1])+'" x2="'+f1(b[0]-ux*h*0.7)+'" y2="'+f1(b[1]-uy*h*0.7)+'" stroke="'+c+'" stroke-width="'+(H?4:3.2)+'"'+(DASH[it.cls]?' stroke-dasharray="'+DASH[it.cls]+'"':'')+'/>');
+    o.push(head(b,ux,uy,h,c));
+    o.push(this.label(a[0]+dx*0.62,a[1]+dy*0.62,it.lab,c));}
+  return '<g class="it" data-s="'+(it.s||0)+'"'+(H?' data-hl="1"':'')+' data-cat="'+cat(it.cls)+'">'+o.join('')+'</g>';};
+/* upto — номер шага (1..n), все элементы с s ≤ upto; текущий шаг выделен (кроме режима «Все шаги») */
+function svg(P,upto,opt){opt=opt||{};var D=new Draw(P,opt),o=[],W=R0+58,n=P.steps.length;if(upto==null)upto=n;
   o.push(D.board());(P.fixed||[]).forEach(function(it){o.push(D.item(it,'').replace('<g class="it"','<g class="fx"'));});P.items.forEach(function(it){if(it.s<=upto)o.push(D.item(it,(!opt.all&&it.s===upto)?'hl':''));});
-  var ruler=(D.abs?'1 клетка = ':'1 б. д. = ')+G.fx(D.step,D.step<1?1:0).replace(/,0$/,'')+' кбт; скорости: 1 б. д. = '+G.fx(D.vstep,D.vstep<1?2:0).replace(/,00$/,'').replace(/,0$/,'')+' кбт/мин';
+  var ruler=(D.abs?'1 клетка = ':'1 круг = ')+fnum(D.step)+' кбт; скорости: 1 круг = '+fnum(D.vstep)+' кбт/мин ('+fnum(D.vstep*6)+' уз)';
   var title=(opt.title||'Планшет')+(D.abs?'':(D.flip?' — в центре М':' — в центре '+(P.center==='M'?'М':'К')));
-  return '<svg class="oms-fig" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="'+(-W)+' '+(-W)+' '+(2*W)+' '+(2*W)+'" data-ruler="'+esc(ruler)+'" data-step="'+esc(opt.all?'Все шаги':('Шаг '+upto+' из '+n))+'" preserveAspectRatio="xMidYMid meet" role="img" aria-label="'+esc(title)+'"><rect x="'+(-W)+'" y="'+(-W)+'" width="'+(2*W)+'" height="'+(2*W)+'" fill="#fff"/>'+o.join('')+'</svg>';}
-/* пустой планшет для ученика */
-function blank(center,step,vstep){var P=new root.MPPlot(center||'K');var D=new Draw(P);D.step=step||10;D.sc=R0/(D.step*10);D.vstep=vstep||1;D.vsc=R0/(D.vstep*10);return D;}
+  return '<svg class="oms-fig" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="'+(-W)+' '+(-W)+' '+(2*W)+' '+(2*W)+'" data-ruler="'+esc(ruler)+'" data-step="'+esc(opt.all?'Все шаги':('Шаг '+upto+' из '+n))+'" preserveAspectRatio="xMidYMid meet" role="img" aria-label="'+esc(title)+'" font-family="IBM Plex Sans, Segoe UI, Tahoma, Arial, sans-serif"><rect x="'+(-W)+'" y="'+(-W)+'" width="'+(2*W)+'" height="'+(2*W)+'" fill="#fff"/>'+o.join('')+'</svg>';}
+/* легенда: только категории, которые есть в построении, плюс «Новый шаг» */
+function legend(P){var has={},out=[];P.items.concat(P.fixed||[]).forEach(function(it){has[cat(it.cls)]=1;});
+  LEG.forEach(function(l){if(has[l[0]])out.push({key:l[0],label:l[1],color:CC[l[0]]});});out.push({key:'new',label:'Новый шаг',color:HL,glow:GLOW});return out;}
 
 /* ---------- 1.0.1: «один шаг — один элемент» ----------
    explode(P): каждый элемент построения — отдельный шаг (повторы одного и того же элемента убираются);
@@ -92,5 +117,5 @@ function describe(it,prev,center,flip){var L=it.lab&&it.lab!=='линия'?it.la
   if(it.k==='sector')return 'Отмечаем сектор '+(L||'')+': от '+G.fc(it.a1+(flip?180:0))+' до '+G.fc(it.a2+(flip?180:0))+', радиус '+G.fx(it.r,1)+' кбт.';
   return L;}
 function stepTexts(E,flip){return E.items.map(function(it,k){return describe(it,E.items.slice(0,k),E.center,flip);});}
-root.MPPlotSVG={svg:svg,Draw:Draw,blank:blank,R0:R0,esc:esc,explode:explode,describe:describe,stepTexts:stepTexts};
+root.MPPlotSVG={svg:svg,Draw:Draw,legend:legend,colors:CC,HL:HL,R0:R0,esc:esc,explode:explode,describe:describe,stepTexts:stepTexts};
 })(typeof window!=='undefined'?window:global);
