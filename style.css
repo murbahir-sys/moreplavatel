@@ -152,5 +152,52 @@ footer{border-top:1px solid #d5dde6;color:#47586b;font-size:16px;text-align:cent
   .stepbar button.btn{padding:0 14px}.stepno{min-width:0;-webkit-flex:1 1 100%;flex:1 1 100%;-webkit-order:-1;order:-1;text-align:left;margin:0 5px}
   .el input{width:88px}
 }
-@media print{header,nav,footer,.btns,.zoombtns,.pick,.skip{display:none!important}.card{box-shadow:none;border-color:#999}}
+/* ---- 1.1.1: группы ответа, точки и время, подсказка по нажатию ---- */
+.ans-tools{margin:2px 0 6px;text-align:right}
+.btn-sm{min-height:48px;padding:0 14px;font:600 16px/1 'IBM Plex Sans','Segoe UI',Tahoma,Arial,sans-serif;border:1px solid #0b5fa5;background:#fff;color:#0b5fa5;border-radius:10px;cursor:pointer}
+.btn-sm:hover{background:#e7f0fa}
+.agrp{border:1px solid #d5dde6;border-radius:12px;margin:8px 0;background:#fff}
+.agrp>summary{cursor:pointer;padding:10px 14px;min-height:48px;box-sizing:border-box;font-size:16px;color:#152232;list-style:none;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
+.agrp>summary::-webkit-details-marker{display:none}
+.agrp>summary:before{content:'\25B8';color:#0b5fa5;margin-right:8px;font-size:14px}
+.agrp[open]>summary:before{content:'\25BE'}
+.ag-no{font-weight:600;color:#0b5fa5;margin-right:8px;white-space:nowrap}
+.ag-sum{-webkit-flex:1 1 auto;flex:1 1 auto;min-width:0;color:#2c3d50}
+.agrp[open] .ag-sum{display:none}
+.agrp[open]>summary:after{content:'';-webkit-flex:1 1 auto;flex:1 1 auto}
+.ag-chip{margin-left:8px;padding:2px 8px;border-radius:10px;background:#fff4e5;color:#8a4b00;border:1px solid #e0b47a;font-weight:600;white-space:nowrap;font-size:14px}
+.agrp-warn{border-color:#e0b47a}
+.agrp .metrics{margin:0 4px 6px}
+.ptimes{margin:10px 0 0}.ptimes h3{font-size:16px;margin:0 0 4px;color:#47586b}
+.ptimes ul{list-style:none;margin:0;padding:0;display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap}
+.ptimes li{margin:2px 14px 2px 0;font-size:16px;white-space:nowrap}.ptimes b{color:#b42318}
+.z-info{font-size:16px;color:#2c3d50;margin:6px 2px 0;min-height:1.4em}
+.zoombtns button.z-all{font-size:18.67px}
+@media (max-width:699px){
+  #tk-solcard .chartbox{position:relative;left:50%;width:100vw;margin-left:-50vw;box-sizing:border-box;border-radius:0;border-left:0;border-right:0;padding:6px 0 4px}
+  #tk-solcard .zoombtns{margin:0 4px 4px}
+  #tk-solcard .z-info,#tk-solcard .legend,#tk-solcard .ptimes{margin-left:2px}
+  #tk-box .zoomport{position:relative;height:0;padding-bottom:100%;border-radius:0}
+  #tk-box .zoomport svg{position:absolute;left:0;top:0}
+  .zoombtns button{min-width:48px;min-height:48px;font-size:18px;padding:0 10px}
+  .zoombtns button.z-fit,.zoombtns button.z-all{font-size:16px}
+  .z-ruler{-webkit-flex:1 1 100%;flex:1 1 100%;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:2px 4px 0}
+  .z-info{font-size:15px;margin:4px 6px 0}
+  .legend li{font-size:15px;margin-right:12px}
+  .ptimes li{font-size:15px}
+  /* ответ — компактная таблица: величина | значение | учебник */
+  .agrp>summary{padding:8px 10px;font-size:15px}
+  .ag-sum{line-height:1.35}
+  .metrics{display:block;margin:0 0 6px}
+  .metric{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-items:baseline;align-items:baseline;margin:0;padding:6px 10px;border:0;border-top:1px solid #e3e8ee;border-radius:0;background:#fff}
+  .metric:first-child{border-top:0}
+  .m-lab{-webkit-flex:0 0 30%;flex:0 0 30%;font-size:15px;padding-right:6px;box-sizing:border-box}
+  .m-val{-webkit-flex:0 0 36%;flex:0 0 36%;font-size:19px;margin:0}
+  .m-u{font-size:14px}
+  .m-book{-webkit-flex:1 1 0;flex:1 1 0;font-size:14px;text-align:right;min-width:0}
+  .m-bw{display:none}
+  .m-flag{-webkit-flex:1 1 100%;flex:1 1 100%;font-size:14px;margin:0}
+  .metric.big{background:#fff4e5}
+}
+@media print{header,nav,footer,.btns,.zoombtns,.pick,.skip,.ans-tools,.z-info{display:none!important}.card{box-shadow:none;border-color:#999}}
 .m-u{font-size:18.67px;font-weight:600;color:#2c3d50}

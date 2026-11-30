@@ -1,7 +1,7 @@
 /* «Мореплаватель» — интерфейс. ES5 (NW.js 0.14.7 / Chromium 50, старый WebView). */
 (function(root){
 'use strict';
-var doc=root.document,G=root.MPG,T=root.MPT,PS=root.MPPlotSVG,VER='1.1.0';
+var doc=root.document,G=root.MPG,T=root.MPT,PS=root.MPPlotSVG,VER='1.1.1';
 function $(id){return doc.getElementById(id);}
 function each(a,f){for(var i=0;i<a.length;i++)f(a[i],i);}
 var esc=PS.esc;
@@ -126,24 +126,37 @@ function tkSet(i,d){var t=T[i];P.t=t;P.i=i;P.r=null;P.E=null;P.flip=false;$('tk-
   $('tk-ans').innerHTML=ansEmpty();$('tk-sol').innerHTML='';status('tk-status','');}
 function unitSplit(h){var m=/^(.*\d)\s(\S+)$/.exec(h);return m?m[1]+'<span class="m-u"> '+m[2]+'</span>':h;}
 /* карточка ответа: крупные значения, справочно учебник и пометка о расхождении */
-function ansHtml(t,R,book){var nb=0,h='',i;
-  t.out.forEach(function(o){var v=R[o[0]],b=book?book[o[0]]:null,big=false,dd='';if(book&&b!=null&&typeof v==='number'){big=!close(o[2],v,b,TOL0);dd=diff(o[2],v,b);}if(big)nb++;
-    h+='<div class="metric'+(big?' big':'')+'"><div class="m-lab">'+esc(o[1])+'</div><div class="m-val">'+unitSplit(show(v,o[2],1))+'</div>'+
-      (book&&b!=null?'<div class="m-book">Учебник: '+show(b,o[2])+(dd?' · Δ '+dd:'')+'</div>':'')+(big?'<div class="m-flag">Расхождение больше допуска</div>':'')+'</div>';});
+/* 1.1.1: величины группируются по номеру пункта («1. П1», «1. Д1» → группа 1); группы сворачиваются (на телефоне свёрнуты) */
+function ansHtml(t,R,book){var nb=0,h='',i,groups=[],gmap={};
+  t.out.forEach(function(o){var m=/^(\d+)\.\s*(.*)$/.exec(o[1]),key=m?m[1]:'',lab=m?m[2]:o[1];if(!gmap.hasOwnProperty(key)){gmap[key]={key:key,rows:[],nb:0,sum:[]};groups.push(gmap[key]);}
+    var v=R[o[0]],b=book?book[o[0]]:null,big=false,dd='';if(book&&b!=null&&typeof v==='number'){big=!close(o[2],v,b,TOL0);dd=diff(o[2],v,b);}if(big){nb++;gmap[key].nb++;}
+    var sv=show(v,o[2],1);gmap[key].sum.push(esc(lab)+' '+sv);
+    gmap[key].rows.push('<div class="metric'+(big?' big':'')+'"><div class="m-lab">'+esc(lab)+'</div><div class="m-val">'+unitSplit(sv)+'</div>'+
+      (book&&b!=null?'<div class="m-book"><span class="m-bw">Учебник: </span>'+show(b,o[2])+(dd?' · Δ '+dd:'')+'</div>':(book?'<div class="m-book m-nob">—</div>':''))+(big?'<div class="m-flag">Расхождение больше допуска</div>':'')+'</div>');});
+  var grouped=groups.length>1||(groups.length===1&&groups[0].key!=='');
+  if(!grouped)h='<div class="metrics">'+groups[0].rows.join('')+'</div>';
+  else{h='<div class="ans-tools"><button type="button" class="btn-sm" id="tk-exp" data-open="0">Развернуть все</button></div>';
+    groups.forEach(function(g){var sum=g.sum.join(' · ');h+='<details class="agrp'+(g.nb?' agrp-warn':'')+'" open><summary><span class="ag-no">'+(g.key?g.key+'.':'Общие')+'</span><span class="ag-sum">'+sum+'</span>'+(g.nb?'<span class="ag-chip">Δ '+g.nb+'</span>':'')+'</summary><div class="metrics">'+g.rows.join('')+'</div></details>';});}
   var top='<div class="ans-hd"><h2>Ответ</h2><span class="ans-sub">Точный расчёт без округления промежуточных величин</span></div>';
   var sum=book?(nb?'<p class="ds-warn">С ответом учебника расходятся величины: '+nb+'. Отмечены оранжевым; причины — ниже.</p>':'<p class="ds-okline">Совпадает с ответом учебника в пределах допуска (курс, пеленг 1°; дистанция 1 кбт; скорость 0,5 уз; время 1 мин).</p>'):
     '<p class="muted">Свои данные: ответа учебника для них нет.</p>';
-  return top+'<div class="metrics">'+h+'</div>'+sum+(t.bookNote?'<p class="note">'+esc(t.bookNote)+'</p>':'')+(t.gen?'<p class="muted">Пример составлен программой: в учебнике для этой задачи нет числового примера.</p>':'');}
+  return top+h+sum+(t.bookNote?'<p class="note">'+esc(t.bookNote)+'</p>':'')+(t.gen?'<p class="muted">Пример составлен программой: в учебнике для этой задачи нет числового примера.</p>':'');}
+function narrow(){return (window.innerWidth||document.documentElement.clientWidth||1280)<700;}
+function ansWire(){var ds=$('tk-ans').querySelectorAll('details.agrp'),b=$('tk-exp'),i;if(!ds.length)return;
+  function setAll(o){for(var j=0;j<ds.length;j++){if(o)ds[j].setAttribute('open','');else ds[j].removeAttribute('open');}b.setAttribute('data-open',o?'1':'0');b.textContent=o?'Свернуть все':'Развернуть все';}
+  setAll(!narrow());b.onclick=function(){setAll(b.getAttribute('data-open')!=='1');};}
+/* точки и время (подписи «М1′ 14Ч09М» на планшете короткие: «М1′») */
+function timesHtml(E){var ts=PS.times?PS.times(E):[];if(!ts.length)return '';return '<div class="ptimes"><h3>Точки и время</h3><ul>'+ts.map(function(x){return '<li><b>'+esc(x.name)+'</b> '+esc(x.time)+'</li>';}).join('')+'</ul></div>';}
 function legendHtml(E){return '<ul class="legend" aria-label="Легенда">'+PS.legend(E).map(function(l){return '<li><svg width="34" height="14" aria-hidden="true" focusable="false">'+(l.glow?'<line x1="3" y1="7" x2="31" y2="7" stroke="'+l.glow+'" stroke-width="11" stroke-linecap="round"/>':'')+'<line x1="3" y1="7" x2="31" y2="7" stroke="'+l.color+'" stroke-width="3.4"/></svg>'+esc(l.label)+'</li>';}).join('')+'</ul>';}
 function tkSolve(){var t=P.t,d=readForm('tk-',t);P.r=null;if(!d){status('tk-status','Исправьте поля, отмеченные красным.',1);$('tk-ans').innerHTML=ansEmpty();$('tk-sol').innerHTML='';return false;}
   var r;try{r=t.solve(d);}catch(e){r={err:'Ошибка расчёта: '+(e&&e.message||e)};}if(r.err){status('tk-status',r.err,1);$('tk-ans').innerHTML=ansEmpty();$('tk-sol').innerHTML='';return false;}
   P.r=r;P.d=d;var book=bookFor(t,d);status('tk-status','Решено.');var pl=r.plot?PS.explode(r.plot):null,n=pl?pl.items.length:0;P.E=pl;P.step=n;P.all=true;
-  $('tk-ans').innerHTML=ansHtml(t,r.R,book);var h='';
+  $('tk-ans').innerHTML=ansHtml(t,r.R,book);ansWire();var h='';
   if(pl&&n){var canFlip=pl.center==='K'||pl.center==='M';
     h='<div class="card sol" id="tk-solcard"><div class="sol-hd"><h2>Решение по шагам</h2><span class="ans-sub">Шаг — один элемент построения. Колесо или два пальца — масштаб, перетаскивание — сдвиг.</span></div>'+
       '<div class="btns stepbar" id="tk-bar"><button class="btn sec" id="tk-prev" type="button">◀ Шаг</button><span class="stepno" id="tk-no" aria-live="polite"></span><button class="btn sec" id="tk-next" type="button">Шаг ▶</button><button class="btn sec" id="tk-all" type="button" aria-pressed="true">Все шаги</button>'+
       (canFlip?'<button class="btn sec" id="tk-flip" type="button" aria-pressed="false">В центре '+(pl.center==='K'?'М':'К')+'</button>':'')+'</div>'+
-      '<div class="sol-body"><div class="sol-board"><p class="stepcap" id="tk-cap" aria-live="polite"></p><div class="chartbox" id="tk-box"></div>'+legendHtml(pl)+'</div>'+
+      '<div class="sol-body"><div class="sol-board"><p class="stepcap" id="tk-cap" aria-live="polite"></p><div class="chartbox" id="tk-box"></div>'+legendHtml(pl)+timesHtml(pl)+'</div>'+
       '<div class="sol-steps" id="tk-steps">'+stepsHtml(pl,pl.steps)+'</div></div>'+
       (canFlip?'<p class="note"><b>Контроль.</b> '+(pl.center==='K'?'В центре К: VМ = VК + Vρ':'В центре М: VК = VМ + Vρ')+'; Vρ параллелен ЛОД и направлен по движению.</p>':'')+'</div>';}
   else if(r.plot&&r.plot.steps.length)h='<div class="card sol" id="tk-solcard"><h2>Решение</h2><p class="muted">В этой задаче планшет не строится — решение расчётом.</p><ol class="steps">'+r.plot.steps.map(function(s){return '<li>'+esc(s)+'</li>';}).join('')+'</ol></div>';
