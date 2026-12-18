@@ -1,7 +1,7 @@
 /* «Мореплаватель» — интерфейс. ES5 (NW.js 0.14.7 / Chromium 50, старый WebView). */
 (function(root){
 'use strict';
-var doc=root.document,G=root.MPG,T=root.MPT,PS=root.MPPlotSVG,VER='1.1.1';
+var doc=root.document,G=root.MPG,T=root.MPT,PS=root.MPPlotSVG,VER='2.0.0';
 function $(id){return doc.getElementById(id);}
 function each(a,f){for(var i=0;i<a.length;i++)f(a[i],i);}
 var esc=PS.esc;
@@ -98,99 +98,226 @@ function resTable(t,R,book){var h='<table class="res"><thead><tr><th scope="col"
     h+='<tr'+(big?' class="big"':'')+'><th scope="row" class="l">'+esc(o[1])+'</th><td>'+show(v,o[2],1)+'</td>'+(book?'<td>'+(b==null?'—':show(b,o[2]))+'</td><td>'+dd+(big?' (больше допуска)':'')+'</td>':'')+'</tr>';});
   return h+'</tbody></table>';}
 /* ---------- решебник ---------- */
-var P={t:null,i:0,r:null,d:null,E:null,step:0,all:true,flip:false,ex:0};
-function chapters(){var a=[];T.forEach(function(t){if(a.indexOf(t.ch)<0)a.push(t.ch);});return a;}
-function chSelect(){return '<label class="lab" for="tk-ch">Глава</label><select id="tk-ch">'+chapters().map(function(c){return '<option value="'+c+'">'+c+'. '+esc(CH[c]||'')+'</option>';}).join('')+'</select>';}
-function taskOptions(ch){var h='';T.forEach(function(t,i){if(t.ch===ch)h+='<option value="'+i+'">'+esc(t.id+'. '+t.title)+'</option>';});return h;}
-function tasksInit(){var box=$('tk-panel');
-  box.innerHTML='<div class="card pick"><div class="pick-row"><div class="el ch">'+chSelect()+'</div><div class="el tk"><label class="lab" for="tk-task">Задача</label><select id="tk-task"></select></div></div></div>'+
-   '<div class="cols"><div class="col col-in"><div class="card" id="tk-cond"><h2 id="tk-title"></h2><div id="tk-head"></div><h3 class="sub">Дано</h3><div id="tk-form"></div><div class="btns" id="tk-exb"></div>'+
-   '<p class="find" id="tk-find"></p><div class="btns main"><button class="btn" id="tk-go" type="button">Решить</button><button class="btn sec" id="tk-print" type="button">Печать решения</button></div>'+
-   '<div class="btns small"><button class="btn sec" id="tk-save" type="button">Сохранить данные</button><button class="btn sec" id="tk-load" type="button">Открыть данные</button></div>'+
-   '<p class="status" id="tk-status" role="status" aria-live="polite"></p></div></div>'+
-   '<div class="col col-out"><div class="card ans" id="tk-ans"></div></div></div><div id="tk-sol"></div>';
-  $('tk-ch').onchange=function(){var ch=+this.value;$('tk-task').innerHTML=taskOptions(ch);tkSet(+$('tk-task').value);};
-  $('tk-task').onchange=function(){tkSet(+this.value);};$('tk-go').onclick=tkSolve;
+/* ---------- решебник (v2.0.0: 32 типа задач без деления по главам) ---------- */
+var P={t:null,i:0,r:null,d:null,E:null,step:0,all:true,flip:false,ex:0,filterBlock:0};
+
+function buildTaskOptions(filterBlock){
+  var b1='',b2='';
+  T.forEach(function(t,i){
+    if(filterBlock===1&&t.block!==1)return;
+    if(filterBlock===2&&t.block!==2)return;
+    var opt='<option value="'+i+'">'+esc(t.id+'. '+t.title)+'</option>';
+    if(t.block===1)b1+=opt; else b2+=opt;
+  });
+  var h='';
+  if(b1)h+='<optgroup label="Блок 1. Задачи по практикуму (14)">'+b1+'</optgroup>';
+  if(b2)h+='<optgroup label="Блок 2. Дополнительные темы из учебника (18)">'+b2+'</optgroup>';
+  return h;
+}
+
+function tasksInit(){
+  var box=$('tk-panel');
+  box.innerHTML=
+   '<div class="card pick">'+
+    '<div class="pick-top">'+
+     '<div class="blk-tabs" role="group" aria-label="Фильтр блока">'+
+      '<button type="button" class="blk-tab on" data-blk="0">Все (32)</button>'+
+      '<button type="button" class="blk-tab" data-blk="1">Практикум (14)</button>'+
+      '<button type="button" class="blk-tab" data-blk="2">Учебник (18)</button>'+
+     '</div>'+
+    '</div>'+
+    '<div class="pick-row">'+
+     '<div class="el tk"><label class="lab" for="tk-task">Тип задачи</label><select id="tk-task"></select></div>'+
+    '</div>'+
+   '</div>'+
+   '<div class="cols">'+
+    '<div class="col col-in"><div class="card" id="tk-cond">'+
+     '<h2 id="tk-title"></h2><div id="tk-head"></div>'+
+     '<h3 class="sub">Дано</h3><div id="tk-form"></div>'+
+     '<div class="btns" id="tk-exb"></div>'+
+     '<p class="find" id="tk-find"></p>'+
+     '<div class="btns main"><button class="btn" id="tk-go" type="button">Решить</button><button class="btn sec" id="tk-print" type="button">Печать решения</button></div>'+
+     '<div class="btns small"><button class="btn sec" id="tk-save" type="button">Сохранить данные</button><button class="btn sec" id="tk-load" type="button">Открыть данные</button></div>'+
+     '<p class="status" id="tk-status" role="status" aria-live="polite"></p>'+
+    '</div></div>'+
+    '<div class="col col-out"><div class="card ans" id="tk-ans"></div></div>'+
+   '</div><div id="tk-sol"></div>';
+
+  function refreshSelect(keepId){
+    var sel=$('tk-task');
+    sel.innerHTML=buildTaskOptions(P.filterBlock);
+    var target=-1;
+    if(keepId!=null){
+      for(var k=0;k<sel.options.length;k++)if(+sel.options[k].value===keepId){target=keepId;break;}
+    }
+    if(target<0&&sel.options.length)target=+sel.options[0].value;
+    if(target>=0){sel.value=String(target);tkSet(target);}
+  }
+
+  each(box.querySelectorAll('.blk-tab'),function(b){
+    b.onclick=function(){
+      P.filterBlock=+this.getAttribute('data-blk');
+      each(box.querySelectorAll('.blk-tab'),function(x){x.className='blk-tab'+(+x.getAttribute('data-blk')===P.filterBlock?' on':'');});
+      refreshSelect(P.i);
+    };
+  });
+
+  $('tk-task').onchange=function(){tkSet(+this.value);};
+  $('tk-go').onclick=tkSolve;
   $('tk-print').onclick=printSolution;
   $('tk-save').onclick=function(){var d=readForm('tk-',P.t);if(!d){status('tk-status','Исправьте поля, отмеченные красным.',1);return;}saveFile('dannye-'+P.t.id+'.json',variantJSON(P.t,d));status('tk-status','Данные сохранены.');};
   $('tk-load').onclick=function(){loadFile(function(o,err){if(err||!o||!o.task){status('tk-status',err||'Это не файл с данными задачи.',1);return;}var i=-1;T.forEach(function(t,k){if(t.id===o.task)i=k;});if(i<0){status('tk-status','Задача не найдена.',1);return;}selectTask(i,o.data);tkSolve();});};
-  selectTask(0);}
-function selectTask(i,d){$('tk-ch').value=String(T[i].ch);$('tk-task').innerHTML=taskOptions(T[i].ch);$('tk-task').value=String(i);tkSet(i,d);}
-function headHtml(t){return '<p class="muted">Глава '+t.ch+' · стр. '+esc(t.page)+' учебника'+(t.note?'. '+esc(t.note):'')+'</p>';}
-function ansEmpty(){return '<h2>Ответ</h2><p class="muted empty">Нажмите «Решить» — здесь появится точный ответ, рядом справочно ответ учебника.</p>';}
-function tkSet(i,d){var t=T[i];P.t=t;P.i=i;P.r=null;P.E=null;P.flip=false;$('tk-title').textContent='Задача '+t.id+'. '+t.title;$('tk-head').innerHTML=headHtml(t);$('tk-form').innerHTML=formHtml('tk-',t);
+  refreshSelect(0);
+}
+
+function selectTask(i,d){
+  if(P.filterBlock!==0&&T[i].block!==P.filterBlock){
+    P.filterBlock=0;
+    each(doc.querySelectorAll('.blk-tab'),function(x){x.className='blk-tab'+(+x.getAttribute('data-blk')===0?' on':'');});
+    $('tk-task').innerHTML=buildTaskOptions(0);
+  }
+  $('tk-task').value=String(i);
+  tkSet(i,d);
+}
+
+function headHtml(t){
+  var blk=t.block===1?'Блок 1 · Практикум':'Блок 2 · Учебник'+(t.theme?' · '+esc(t.theme):'');
+  return '<p class="muted"><span class="blk-pill blk-'+t.block+'">'+blk+'</span></p>';
+}
+
+function ansEmpty(){
+  return '<h2>Ответ</h2><p class="muted empty">Нажмите «Решить» — здесь появится точный расчёт и справочное значение из источника.</p>';
+}
+
+function tkSet(i,d){
+  var t=T[i];P.t=t;P.i=i;P.r=null;P.E=null;P.flip=false;
+  $('tk-title').textContent=t.id+'. '+t.title;
+  $('tk-head').innerHTML=headHtml(t);
+  $('tk-form').innerHTML=formHtml('tk-',t);
   $('tk-find').innerHTML='<b>Найти:</b> '+t.out.map(function(o){return esc(o[1]);}).join(', ')+'.';
   $('tk-exb').innerHTML=exButtons('tk-',t)+'<button class="btn sec" type="button" id="tk-rnd">Случайный вариант</button>';
   each($('tk-exb').querySelectorAll('[data-ex]'),function(b){b.onclick=function(){P.ex=+b.getAttribute('data-ex');fillForm('tk-',t,exOf(t,P.ex).d);tkSolve();};});
-  $('tk-rnd').onclick=function(){P.ex=-1;fillForm('tk-',t,randomVariant(t));tkSolve();};P.ex=0;fillForm('tk-',t,d||exOf(t,0).d);if(d)P.ex=-1;
-  $('tk-ans').innerHTML=ansEmpty();$('tk-sol').innerHTML='';status('tk-status','');}
+  $('tk-rnd').onclick=function(){P.ex=-1;fillForm('tk-',t,randomVariant(t));tkSolve();};
+  P.ex=0;fillForm('tk-',t,d||exOf(t,0).d);if(d)P.ex=-1;
+  $('tk-ans').innerHTML=ansEmpty();$('tk-sol').innerHTML='';status('tk-status','');
+}
+
 function unitSplit(h){var m=/^(.*\d)\s(\S+)$/.exec(h);return m?m[1]+'<span class="m-u"> '+m[2]+'</span>':h;}
-/* карточка ответа: крупные значения, справочно учебник и пометка о расхождении */
-/* 1.1.1: величины группируются по номеру пункта («1. П1», «1. Д1» → группа 1); группы сворачиваются (на телефоне свёрнуты) */
-function ansHtml(t,R,book){var nb=0,h='',i,groups=[],gmap={};
-  t.out.forEach(function(o){var m=/^(\d+)\.\s*(.*)$/.exec(o[1]),key=m?m[1]:'',lab=m?m[2]:o[1];if(!gmap.hasOwnProperty(key)){gmap[key]={key:key,rows:[],nb:0,sum:[]};groups.push(gmap[key]);}
-    var v=R[o[0]],b=book?book[o[0]]:null,big=false,dd='';if(book&&b!=null&&typeof v==='number'){big=!close(o[2],v,b,TOL0);dd=diff(o[2],v,b);}if(big){nb++;gmap[key].nb++;}
+
+function ansHtml(t,R,book){
+  var src=t.srcLabel||(t.block===1?'Практикум':'Учебник');
+  var nb=0,h='',groups=[],gmap={};
+  t.out.forEach(function(o){
+    var m=/^(\d+)\.\s*(.*)$/.exec(o[1]),key=m?m[1]:'',lab=m?m[2]:o[1];
+    if(!gmap.hasOwnProperty(key)){gmap[key]={key:key,rows:[],nb:0,sum:[]};groups.push(gmap[key]);}
+    var v=R[o[0]],b=book?book[o[0]]:null,big=false,dd='';
+    if(book&&b!=null&&typeof v==='number'){big=!close(o[2],v,b,TOL0);dd=diff(o[2],v,b);}
+    if(big){nb++;gmap[key].nb++;}
     var sv=show(v,o[2],1);gmap[key].sum.push(esc(lab)+' '+sv);
     gmap[key].rows.push('<div class="metric'+(big?' big':'')+'"><div class="m-lab">'+esc(lab)+'</div><div class="m-val">'+unitSplit(sv)+'</div>'+
-      (book&&b!=null?'<div class="m-book"><span class="m-bw">Учебник: </span>'+show(b,o[2])+(dd?' · Δ '+dd:'')+'</div>':(book?'<div class="m-book m-nob">—</div>':''))+(big?'<div class="m-flag">Расхождение больше допуска</div>':'')+'</div>');});
+      (book&&b!=null?'<div class="m-book"><span class="m-bw">'+esc(src)+': </span>'+show(b,o[2])+(dd?' · Δ '+dd:'')+'</div>':(book?'<div class="m-book m-nob">—</div>':''))+'</div>');
+  });
   var grouped=groups.length>1||(groups.length===1&&groups[0].key!=='');
   if(!grouped)h='<div class="metrics">'+groups[0].rows.join('')+'</div>';
-  else{h='<div class="ans-tools"><button type="button" class="btn-sm" id="tk-exp" data-open="0">Развернуть все</button></div>';
-    groups.forEach(function(g){var sum=g.sum.join(' · ');h+='<details class="agrp'+(g.nb?' agrp-warn':'')+'" open><summary><span class="ag-no">'+(g.key?g.key+'.':'Общие')+'</span><span class="ag-sum">'+sum+'</span>'+(g.nb?'<span class="ag-chip">Δ '+g.nb+'</span>':'')+'</summary><div class="metrics">'+g.rows.join('')+'</div></details>';});}
-  var top='<div class="ans-hd"><h2>Ответ</h2><span class="ans-sub">Точный расчёт без округления промежуточных величин</span></div>';
-  var sum=book?(nb?'<p class="ds-warn">С ответом учебника расходятся величины: '+nb+'. Отмечены оранжевым; причины — ниже.</p>':'<p class="ds-okline">Совпадает с ответом учебника в пределах допуска (курс, пеленг 1°; дистанция 1 кбт; скорость 0,5 уз; время 1 мин).</p>'):
-    '<p class="muted">Свои данные: ответа учебника для них нет.</p>';
-  return top+h+sum+(t.bookNote?'<p class="note">'+esc(t.bookNote)+'</p>':'')+(t.gen?'<p class="muted">Пример составлен программой: в учебнике для этой задачи нет числового примера.</p>':'');}
+  else{
+    h='<div class="ans-tools"><button type="button" class="btn-sm" id="tk-exp" data-open="0">Развернуть все</button></div>';
+    groups.forEach(function(g){
+      var sum=g.sum.join(' · ');
+      h+='<details class="agrp'+(g.nb?' agrp-warn':'')+'" open><summary><span class="ag-no">'+(g.key?g.key+'.':'Общие')+'</span><span class="ag-sum">'+sum+'</span>'+(g.nb?'<span class="ag-chip">Δ '+g.nb+'</span>':'')+'</summary><div class="metrics">'+g.rows.join('')+'</div></details>';
+    });
+  }
+  var top='<div class="ans-hd"><h2>Ответ</h2><span class="ans-sub">Точный расчёт и значение источника ('+esc(src)+')</span></div>';
+  var sum=book?(nb?'<p class="ds-warn">Отличия от значения источника ('+esc(src)+') сверх допуска: '+nb+' (выделены оранжевым; показаны оба значения).</p>':'<p class="ds-okline">Совпадает с '+esc(src.toLowerCase())+'ом в пределах допуска (1°, 1 кбт, 0,5 уз, 1 мин).</p>'):
+    '<p class="muted">Пользовательские данные: эталонного ответа источника нет.</p>';
+  return top+h+sum;
+}
+
 function narrow(){return (window.innerWidth||document.documentElement.clientWidth||1280)<700;}
-function ansWire(){var ds=$('tk-ans').querySelectorAll('details.agrp'),b=$('tk-exp'),i;if(!ds.length)return;
+function ansWire(){
+  var ds=$('tk-ans').querySelectorAll('details.agrp'),b=$('tk-exp');if(!ds.length)return;
   function setAll(o){for(var j=0;j<ds.length;j++){if(o)ds[j].setAttribute('open','');else ds[j].removeAttribute('open');}b.setAttribute('data-open',o?'1':'0');b.textContent=o?'Свернуть все':'Развернуть все';}
-  setAll(!narrow());b.onclick=function(){setAll(b.getAttribute('data-open')!=='1');};}
-/* точки и время (подписи «М1′ 14Ч09М» на планшете короткие: «М1′») */
+  setAll(!narrow());b.onclick=function(){setAll(b.getAttribute('data-open')!=='1');};
+}
 function timesHtml(E){var ts=PS.times?PS.times(E):[];if(!ts.length)return '';return '<div class="ptimes"><h3>Точки и время</h3><ul>'+ts.map(function(x){return '<li><b>'+esc(x.name)+'</b> '+esc(x.time)+'</li>';}).join('')+'</ul></div>';}
 function legendHtml(E){return '<ul class="legend" aria-label="Легенда">'+PS.legend(E).map(function(l){return '<li><svg width="34" height="14" aria-hidden="true" focusable="false">'+(l.glow?'<line x1="3" y1="7" x2="31" y2="7" stroke="'+l.glow+'" stroke-width="11" stroke-linecap="round"/>':'')+'<line x1="3" y1="7" x2="31" y2="7" stroke="'+l.color+'" stroke-width="3.4"/></svg>'+esc(l.label)+'</li>';}).join('')+'</ul>';}
-function tkSolve(){var t=P.t,d=readForm('tk-',t);P.r=null;if(!d){status('tk-status','Исправьте поля, отмеченные красным.',1);$('tk-ans').innerHTML=ansEmpty();$('tk-sol').innerHTML='';return false;}
-  var r;try{r=t.solve(d);}catch(e){r={err:'Ошибка расчёта: '+(e&&e.message||e)};}if(r.err){status('tk-status',r.err,1);$('tk-ans').innerHTML=ansEmpty();$('tk-sol').innerHTML='';return false;}
-  P.r=r;P.d=d;var book=bookFor(t,d);status('tk-status','Решено.');var pl=r.plot?PS.explode(r.plot):null,n=pl?pl.items.length:0;P.E=pl;P.step=n;P.all=true;
-  $('tk-ans').innerHTML=ansHtml(t,r.R,book);ansWire();var h='';
-  if(pl&&n){var canFlip=pl.center==='K'||pl.center==='M';
-    h='<div class="card sol" id="tk-solcard"><div class="sol-hd"><h2>Решение по шагам</h2><span class="ans-sub">Шаг — один элемент построения. Колесо или два пальца — масштаб, перетаскивание — сдвиг.</span></div>'+
-      '<div class="btns stepbar" id="tk-bar"><button class="btn sec" id="tk-prev" type="button">◀ Шаг</button><span class="stepno" id="tk-no" aria-live="polite"></span><button class="btn sec" id="tk-next" type="button">Шаг ▶</button><button class="btn sec" id="tk-all" type="button" aria-pressed="true">Все шаги</button>'+
-      (canFlip?'<button class="btn sec" id="tk-flip" type="button" aria-pressed="false">В центре '+(pl.center==='K'?'М':'К')+'</button>':'')+'</div>'+
+
+function tkSolve(){
+  var t=P.t,d=readForm('tk-',t);P.r=null;
+  if(!d){status('tk-status','Исправьте поля, отмеченные красным.',1);$('tk-ans').innerHTML=ansEmpty();$('tk-sol').innerHTML='';return false;}
+  var r;try{r=t.solve(d);}catch(e){r={err:'Ошибка расчёта: '+(e&&e.message||e)};}
+  if(r.err){status('tk-status',r.err,1);$('tk-ans').innerHTML=ansEmpty();$('tk-sol').innerHTML='';return false;}
+  P.r=r;P.d=d;var book=bookFor(t,d);status('tk-status','Решено.');
+  var pl=r.plot?PS.explode(r.plot):null,n=pl?pl.items.length:0;P.E=pl;P.step=n;P.all=true;
+  $('tk-ans').innerHTML=ansHtml(t,r.R,book);ansWire();
+  var h='';
+  if(pl&&n){
+    var canFlip=pl.center==='K'||pl.center==='M';
+    h='<div class="card sol" id="tk-solcard">'+
+      '<div class="sol-hd"><h2>Решение по шагам</h2><span class="ans-sub">Каждый шаг строит один элемент; новый элемент подсвечен.</span></div>'+
+      '<div class="btns stepbar" id="tk-bar">'+
+       '<button class="btn sec" id="tk-first" type="button">В начало</button>'+
+       '<button class="btn sec" id="tk-prev" type="button">‹ Назад</button>'+
+       '<span class="stepno" id="tk-no" aria-live="polite"></span>'+
+       '<button class="btn sec" id="tk-next" type="button">Далее ›</button>'+
+       '<button class="btn sec" id="tk-all" type="button" aria-pressed="true">Показать всё</button>'+
+       (canFlip?'<button class="btn sec" id="tk-flip" type="button" aria-pressed="false">В центре '+(pl.center==='K'?'М':'К')+'</button>':'')+
+      '</div>'+
+      '<div class="step-slider"><label class="sr-only" for="tk-range">Шаг построения</label><input id="tk-range" type="range" min="1" max="'+n+'" value="'+n+'"></div>'+
       '<div class="sol-body"><div class="sol-board"><p class="stepcap" id="tk-cap" aria-live="polite"></p><div class="chartbox" id="tk-box"></div>'+legendHtml(pl)+timesHtml(pl)+'</div>'+
       '<div class="sol-steps" id="tk-steps">'+stepsHtml(pl,pl.steps)+'</div></div>'+
-      (canFlip?'<p class="note"><b>Контроль.</b> '+(pl.center==='K'?'В центре К: VМ = VК + Vρ':'В центре М: VК = VМ + Vρ')+'; Vρ параллелен ЛОД и направлен по движению.</p>':'')+'</div>';}
-  else if(r.plot&&r.plot.steps.length)h='<div class="card sol" id="tk-solcard"><h2>Решение</h2><p class="muted">В этой задаче планшет не строится — решение расчётом.</p><ol class="steps">'+r.plot.steps.map(function(s){return '<li>'+esc(s)+'</li>';}).join('')+'</ol></div>';
+      (canFlip?'<p class="note"><b>Контроль.</b> '+(pl.center==='K'?'В центре К: VМ = VК + Vρ':'В центре М: VК = VМ + Vρ')+'; Vρ параллелен ЛОД и направлен по движению.</p>':'')+'</div>';
+  } else if(r.plot&&r.plot.steps.length){
+    h='<div class="card sol" id="tk-solcard"><h2>Решение</h2><ol class="steps">'+r.plot.steps.map(function(s){return '<li>'+esc(s)+'</li>';}).join('')+'</ol></div>';
+  }
   $('tk-sol').innerHTML=h;
-  if(pl&&n){$('tk-prev').onclick=function(){if(P.all){P.all=false;P.step=n;}else if(P.step>1)P.step--;drawStep();};
+  if(pl&&n){
+    $('tk-first').onclick=function(){P.all=false;P.step=1;drawStep();};
+    $('tk-prev').onclick=function(){if(P.all){P.all=false;P.step=n;}else if(P.step>1)P.step--;drawStep();};
     $('tk-next').onclick=function(){if(P.all){P.all=false;P.step=1;}else if(P.step<n)P.step++;drawStep();};
     $('tk-all').onclick=function(){P.all=true;P.step=n;drawStep();};
+    $('tk-range').oninput=function(){P.all=false;P.step=+this.value;drawStep();};
     $('tk-bar').onkeydown=function(e){var k=e.keyCode;if(k===37){$('tk-prev').onclick();e.preventDefault();}else if(k===39){$('tk-next').onclick();e.preventDefault();}};
     each($('tk-steps').querySelectorAll('li[data-k]'),function(li){li.onclick=function(){P.all=false;P.step=+li.getAttribute('data-k');drawStep();};});
     if($('tk-flip'))$('tk-flip').onclick=function(){P.flip=!P.flip;this.setAttribute('aria-pressed',P.flip?'true':'false');this.textContent=P.flip?'В центре '+(pl.center==='K'?'К':'М'):'В центре '+(pl.center==='K'?'М':'К');$('tk-steps').innerHTML=stepsHtml(pl,PS.stepTexts(pl,P.flip));
-      each($('tk-steps').querySelectorAll('li[data-k]'),function(li){li.onclick=function(){P.all=false;P.step=+li.getAttribute('data-k');drawStep();};});drawStep();};drawStep();}
-  return true;}
-/* список шагов: пояснение расчёта к группе, затем по одному элементу на шаг */
+      each($('tk-steps').querySelectorAll('li[data-k]'),function(li){li.onclick=function(){P.all=false;P.step=+li.getAttribute('data-k');drawStep();};});drawStep();};
+    drawStep();
+  }
+  return true;
+}
+
 function stepsHtml(E,texts){return E.groups.map(function(g){var h=g.text?'<div class="ctx">'+esc(g.text)+'</div>':'';if(g.to>=g.from){h+='<ol class="steps" start="'+g.from+'">';for(var i=g.from;i<=g.to;i++)h+='<li id="tk-s'+i+'" data-k="'+i+'">'+esc(texts[i-1])+'</li>';h+='</ol>';}return h;}).join('');}
-function drawStep(){var pl=P.E,n=pl.items.length,txt=P.flip?PS.stepTexts(pl,true):pl.steps;$('tk-box').innerHTML=PS.svg(pl,P.step,{flip:P.flip,all:P.all,title:P.t.id+'. '+P.t.title});
-  $('tk-no').textContent=P.all?'Все шаги ('+n+')':'Шаг '+P.step+' из '+n;$('tk-cap').innerHTML=P.all?'<b>Все шаги:</b> построение целиком.':'<b>Шаг '+P.step+' из '+n+':</b> '+esc(txt[P.step-1]);
-  $('tk-all').setAttribute('aria-pressed',P.all?'true':'false');$('tk-prev').disabled=!P.all&&P.step<=1;$('tk-next').disabled=!P.all&&P.step>=n;
+
+function drawStep(){
+  var pl=P.E,n=pl.items.length,txt=P.flip?PS.stepTexts(pl,true):pl.steps;
+  $('tk-box').innerHTML=PS.svg(pl,P.step,{flip:P.flip,all:P.all,title:P.t.id+'. '+P.t.title});
+  $('tk-no').textContent=P.all?'Показано всё ('+n+')':'Шаг '+P.step+' из '+n;
+  $('tk-cap').innerHTML=P.all?'<b>Показано всё:</b> построение целиком.':'<b>Шаг '+P.step+' из '+n+':</b> '+esc(txt[P.step-1]);
+  $('tk-all').setAttribute('aria-pressed',P.all?'true':'false');
+  $('tk-prev').disabled=!P.all&&P.step<=1;
+  $('tk-next').disabled=!P.all&&P.step>=n;
+  if($('tk-range'))$('tk-range').value=String(P.step);
   for(var i=1;i<=n;i++){var li=$('tk-s'+i);if(li)li.className=P.all?'':(i===P.step?'cur':(i<P.step?'done':''));}
   var cur=!P.all&&$('tk-s'+P.step),sb=$('tk-steps');if(cur&&sb&&sb.scrollHeight>sb.clientHeight+4){sb.scrollTop=Math.max(0,cur.offsetTop-sb.offsetTop-sb.clientHeight/3);}
-  if(root.OMSZoom)OMSZoom.enhance($('tk-box'));}
-/* печать решения: на компьютере и в браузере — окно печати (скрытая рамка), на Android — файл HTML */
-function printSolution(){if(!tkSolve())return;var html=report(P.t,P.d,P.r);P.lastPrint=html;
+  if(root.OMSZoom)OMSZoom.enhance($('tk-box'));
+}
+
+function printSolution(){
+  if(!tkSolve())return;
+  var html=report(P.t,P.d,P.r);P.lastPrint=html;
   try{if(root.AndroidFiles&&AndroidFiles.save){saveFile('reshenie-'+P.t.id+'.html',html,'text/html');status('tk-status','Решение сохранено в файл для печати.');return;}}catch(e){}
   if(typeof root.MPPrintHook==='function'){root.MPPrintHook(html);status('tk-status','Открыто окно печати.');return;}
   try{var old=$('print-frame');if(old)old.parentNode.removeChild(old);var f=doc.createElement('iframe');f.id='print-frame';f.setAttribute('aria-hidden','true');f.setAttribute('tabindex','-1');f.style.cssText='position:absolute;width:0;height:0;border:0;left:-9999px;top:0';doc.body.appendChild(f);
     var w=f.contentWindow;w.document.open();w.document.write(html);w.document.close();setTimeout(function(){try{w.focus();w.print();}catch(e){saveFile('reshenie-'+P.t.id+'.html',html,'text/html');}},250);status('tk-status','Открыто окно печати.');}
-  catch(e){saveFile('reshenie-'+P.t.id+'.html',html,'text/html');status('tk-status','Решение сохранено в файл для печати.');}}
-/* отчёты */
+  catch(e){saveFile('reshenie-'+P.t.id+'.html',html,'text/html');status('tk-status','Решение сохранено в файл для печати.');}
+}
+
 function repPlot(t,plot){var E=PS.explode(plot);if(!E.items.length)return '<h2>Решение</h2><ol>'+plot.steps.map(function(s){return '<li>'+esc(s)+'</li>';}).join('')+'</ol>';
   return '<h2>Решение по шагам</h2>'+E.groups.map(function(g){var h=g.text?'<p class="note">'+esc(g.text)+'</p>':'';if(g.to>=g.from){h+='<ol start="'+g.from+'">';for(var i=g.from;i<=g.to;i++)h+='<li>'+esc(E.steps[i-1])+'</li>';h+='</ol>';}return h;}).join('')+PS.svg(E,E.items.length,{all:true,title:t.title})+'<ul class="lg">'+PS.legend(E).filter(function(l){return l.key!=='new';}).map(function(l){return '<li><i style="background:'+l.color+'"></i>'+esc(l.label)+'</li>';}).join('')+'</ul>';}
 var CSS='body{font-family:"IBM Plex Sans","Segoe UI",Tahoma,Arial,sans-serif;color:#152232;margin:24px;max-width:960px;font-size:15px;line-height:1.45}h1{font-size:22px;margin:0 0 4px}h2{font-size:18px;margin:18px 0 6px}table{border-collapse:collapse;margin:8px 0}th,td{border:1px solid #c9d3de;padding:4px 8px;text-align:left}td{font-feature-settings:"tnum" 1}tr.big td{background:#fff4e5}.note{border-left:3px solid #0b5fa5;padding:6px 10px;background:#eef2f6}svg.oms-fig{width:640px;height:640px;max-width:100%;border:1px solid #d5dde6;page-break-inside:avoid}ul.lg{list-style:none;padding:0;margin:6px 0}ul.lg li{display:inline-block;margin:0 14px 4px 0}ul.lg i{display:inline-block;width:26px;height:4px;vertical-align:middle;margin-right:6px}.meta{color:#47586b}@page{margin:14mm}';
 function inputsTable(t,d){return '<table><tbody>'+t.inp.map(function(i){var v=d[i[0]],s;if(TAB[i[2]])s=esc(tableText(v,i[2])).replace(/\n/g,'<br>');else if(i[2]==='sel'){s=v;(i[3]||[]).forEach(function(o){if(o[0]===v)s=o[1];});s=esc(s);}else s=show(v,i[2]);return '<tr><th>'+esc(i[1])+'</th><td>'+s+'</td></tr>';}).join('')+'</tbody></table>';}
-function report(t,d,r){var book=bookFor(t,d);return '<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>'+esc('Решение задачи '+t.id+'. '+t.title)+'</title><style>'+CSS+'</style></head><body><h1>'+esc('Задача '+t.id+'. '+t.title)+'</h1><p class="meta">Глава '+t.ch+', стр. '+esc(t.page)+' учебника · «Мореплаватель» '+VER+' · печать решения</p><h2>Исходные данные</h2>'+inputsTable(t,d)+
-  '<h2>Ответ</h2>'+resTable(t,r.R,book)+(t.bookNote?'<p class="note">'+esc(t.bookNote)+'</p>':'')+(r.plot?repPlot(t,r.plot):'')+'</body></html>';}
+function report(t,d,r){var book=bookFor(t,d),src=t.srcLabel||(t.block===1?'Практикум':'Учебник');return '<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>'+esc(t.id+'. '+t.title)+'</title><style>'+CSS+'</style></head><body><h1>'+esc(t.id+'. '+t.title)+'</h1><p class="meta">'+(t.block===1?'Блок 1 · Практикум':'Блок 2 · Учебник')+' · «Мореплаватель» '+VER+' · печать решения</p><h2>Исходные данные</h2>'+inputsTable(t,d)+
+  '<h2>Ответ</h2>'+resTable(t,r.R,book)+(r.plot?repPlot(t,r.plot):'')+'</body></html>';}
+
 /* ---------- запуск ---------- */
 function start(){tasksInit();var v=$('ver');if(v)v.textContent=VER;navigate('tasks');}
 root.MPApp={navigate:navigate,solve:tkSolve,select:selectTask,printHtml:function(){return P.lastPrint||'';},current:function(){return current;},parse:{num:pnum,time:ptime,check:chk,table:parseTable},close:close,randomVariant:randomVariant,fmtT:fmtT};

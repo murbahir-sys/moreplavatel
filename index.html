@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f2338">
+<meta name="theme-color" content="#0f2537">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Мореплаватель">
-<title>Мореплаватель — тактическое маневрирование</title>
+<title>Мореплаватель 2.0 — тактическое маневрирование</title>
 <link rel="icon" href="assets/icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -16,9 +16,15 @@
 </head>
 <body>
 <a class="skip" href="#main">К содержанию</a>
-<header>
+<header class="topbar">
  <div class="hd">
-  <div class="brand"><img class="crest-s" alt="" src="assets/crest.webp" width="44" height="44"><div><b>Мореплаватель</b><span>Решебник задач маневрирования на планшете Ш-26М · главы 1–12</span></div></div>
+  <div class="brand">
+   <img class="crest-s" alt="" src="assets/crest.webp" width="44" height="44">
+   <div>
+    <b>Мореплаватель <span class="vbadge">2.0</span></b>
+    <span>Решебник тактического маневрирования · 32 типа задач и полная теория</span>
+   </div>
+  </div>
   <nav aria-label="Разделы">
    <button type="button" data-go="tasks" class="on" aria-current="page">Задачи</button>
    <button type="button" data-go="theory">Теория</button>
@@ -34,23 +40,22 @@
 
 <section id="theory" class="hidden">
  <h2 class="vh">Теория</h2>
- <button type="button" class="hidden" id="th-back">◀ Все темы</button>
- <div class="layout">
-  <div class="toc" id="toc" role="navigation" aria-label="Темы"></div>
-  <div class="doc" id="doc"></div>
- </div>
+ <div id="th-panel"></div>
 </section>
 
 </main>
-<footer>Кафедра № 11 · Математические основы судовождения · 26.05.05 Судовождение<br><span class="dev">Разработчик: Савицкий С.С. · версия <span id="ver">1.1.1</span></span></footer>
+<footer>Кафедра № 11 · Математические основы судовождения · 26.05.05 Судовождение<br><span class="dev">Разработчик: Савицкий С.С. · версия <span id="ver">2.0.0</span></span></footer>
 <script src="geo.js"></script>
 <script src="tasks1.js"></script>
 <script src="tasks2.js"></script>
 <script src="tasks3.js"></script>
 <script src="tasks4.js"></script>
 <script src="tasks5.js"></script>
+<script src="tasks_v2_b1.js"></script>
+<script src="tasks_v2_b2.js"></script>
 <script src="plot.js"></script>
 <script src="zoom.js"></script>
+<script src="theory_data.js"></script>
 <script src="theory.js"></script>
 <script src="app.js"></script>
 <script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js',{scope:'./'});});}</script>
